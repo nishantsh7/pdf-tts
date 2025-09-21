@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OCR + TTS Client</title>
+  <style>
+    /* --- NEW SIMPLE THEME --- */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background-color: #f4f4f9;
+      color: #333;
+    }
+
+    .container {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 30px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    h2 {
+      text-align: center;
+      margin-bottom: 30px;
+      font-size: 2em;
+      color: #2c3e50;
+    }
+
+    .upload-section {
+      margin-bottom: 30px;
+      padding: 20px;
+      background: #fafafa;
+      border-radius: 8px;
+      border: 2px dashed #dce1e6;
+    }
+
+    .file-input-container {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    input[type="file"] {
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      padding: 10px;
+      color: #333;
+      flex: 1;
+    }
+
+    input[type="file"]::-webkit-file-upload-button {
+      background: #e9ecef;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      padding: 8px 15px;
+      color: #333;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    
+    input[type="file"]::-webkit-file-upload-button:hover {
+        background-color: #dce1e6;
+    }
+
+    button {
+      background-color: #007bff;
+      border: none;
+      border-radius: 5px;
+      padding: 12px 25px;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.2s ease;
+      font-size: 1em;
+    }
+
+    button:hover:not(:disabled) {
+      background-color: #0056b3;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      background: #cdd5de;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    
+    .controls button {
+        background-color: #6c757d;
+    }
+    .controls button:hover:not(:disabled) {
+        background-color: #5a6268;
+    }
+
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      width: 100px;
+    }
+
+    .info-section {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      font-size: 0.9em;
+      color: #555;
+    }
+
+    .text-display {
+      background: #f8f9fa;
+      border-radius: 8px;
+      padding: 20px;
+      min-height: 200px;
+      font-family: 'Courier New', monospace;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      line-height: 1.6;
+      border: 1px solid #dee2e6;
+      color: #212529;
+    }
+
+    .word {
+      transition: background-color 0.2s ease;
+      padding: 2px 4px;
+      border-radius: 3px;
+      margin: 1px;
+      display: inline-block;
+    }
+
+    .word.current {
+      background-color: #ffecb3; /* Light yellow */
+      color: #333;
+      font-weight: bold;
+    }
+
+    .word.spoken {
+      background-color: #e9ecef; /* Light gray */
+      color: #6c757d;
+    }
+
+    .status {
+      text-align: center;
+      margin: 20px 0;
+      font-size: 1.1em;
+      font-weight: bold;
+    }
+
+    .processing {
+      color: #007bff;
+    }
+
+    .ready {
+      color: #28a745;
+    }
+
+    .error {
+      color: #dc3545;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #e9ecef;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #007bff;
+      width: 0%;
+      transition: width 0.3s ease;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>📄 OCR + Text-to-Speech</h2>
+    
+    <div class="upload-section">
+      <form id="uploadForm">
+        <div class="file-input-container">
+          <input type="file" id="fileInput" name="file" accept=".png,.jpg,.jpeg,.gif,.bmp,.tiff,.pdf" />
+          <button type="submit" id="uploadBtn">Upload & Process</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn" disabled>▶️ Play</button>
+      <button id="pauseBtn" disabled>⏸️ Pause</button>
+      <button id="stopBtn" disabled>⏹️ Stop</button>
+      <div class="speed-control">
+        <label>Speed:</label>
+        <input type="range" id="speedSlider" min="0.5" max="2" step="0.1" value="1">
+        <span id="speedDisplay">1.0x</span>
+      </div>
+    </div>
+
+    <div class="info-section">
+      <div id="fileInfo"></div>
+      <div id="textInfo"></div>
+    </div>
+
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <div class="status" id="status">Upload a document to get started</div>
+
+    <div class="text-display" id="output">Your extracted text will appear here...</div>
+  </div>
+
+  <script>
+    const form = document.getElementById("uploadForm");
+    const output = document.getElementById("output");
+    const status = document.getElementById("status");
+    const playBtn = document.getElementById("playBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const speedSlider = document.getElementById("speedSlider");
+    const speedDisplay = document.getElementById("speedDisplay");
+    const fileInfo = document.getElementById("fileInfo");
+    const textInfo = document.getElementById("textInfo");
+    const progressFill = document.getElementById("progressFill");
+
+    let extractedText = "";
+    let words = [];
+    let currentWordIndex = 0;
+    let speechSynthesis = window.speechSynthesis;
+    let utterance = null;
+    let isPlaying = false;
+    let isPaused = false;
+
+    // Update speed display
+    speedSlider.addEventListener('input', (e) => {
+      speedDisplay.textContent = e.target.value + 'x';
+    });
+
+    // Form submission
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("fileInput");
+
+      if (!fileInput.files.length) {
+        alert("Please select a file first!");
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const formData = new FormData();
+      formData.append("file", file);
+
+      // Update UI
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = "Processing...";
+      status.textContent = "Processing document...";
+      status.className = "status processing";
+      output.textContent = "Processing... Please wait.";
+      fileInfo.textContent = `File: ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+
+      try {
+        const response = await fetch("http://localhost:3000/process", {
+          method: "POST",
+          body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          extractedText = data.extractedText;
+          prepareTextForSpeech(extractedText);
+          
+          // Update UI
+          status.textContent = "Document processed successfully! Ready to play.";
+          status.className = "status ready";
+          textInfo.textContent = `Characters: ${data.textLength} | File Type: ${data.fileType}`;
+          
+          // Enable controls
+          playBtn.disabled = false;
+          
+        } else {
+          throw new Error(data.error || 'Processing failed');
+        }
+      } catch (err) {
+        console.error(err);
+        status.textContent = "Error processing file: " + err.message;
+        status.className = "status error";
+        output.textContent = "Error processing file.";
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = "Upload & Process";
+      }
+    });
+
+    function prepareTextForSpeech(text) {
+      // Split text into words and create spans
+      words = text.split(/\s+/).filter(word => word.length > 0);
+      const wordsHTML = words.map((word, index) => 
+        `<span class="word" data-index="${index}">${word}</span>`
+      ).join(' ');
+      
+      output.innerHTML = wordsHTML;
+      currentWordIndex = 0;
+      updateProgress();
+    }
+
+    function updateProgress() {
+      const progress = words.length > 0 ? (currentWordIndex / words.length) * 100 : 0;
+      progressFill.style.width = progress + '%';
+    }
+
+    function highlightCurrentWord(index) {
+      // Remove previous highlighting
+      document.querySelectorAll('.word').forEach(word => {
+        word.classList.remove('current');
+      });
+      
+      // Add current highlighting
+      const currentWord = document.querySelector(`[data-index="${index}"]`);
+      if (currentWord) {
+        currentWord.classList.add('current');
+        currentWord.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function markWordAsSpoken(index) {
+      const word = document.querySelector(`[data-index="${index}"]`);
+      if (word) {
+        word.classList.remove('current');
+        word.classList.add('spoken');
+      }
+    }
+
+    // Play button
+    playBtn.addEventListener('click', () => {
+      if (isPaused && utterance) {
+        speechSynthesis.resume();
+        isPaused = false;
+        playBtn.disabled = true;
+        pauseBtn.disabled = false;
+        status.textContent = "Resumed playback";
+        return;
+      }
+
+      if (extractedText && !isPlaying) {
+        startSpeaking();
+      }
+    });
+
+    // Pause button
+    pauseBtn.addEventListener('click', () => {
+      if (isPlaying && !isPaused) {
+        speechSynthesis.pause();
+        isPaused = true;
+        playBtn.disabled = false;
+        pauseBtn.disabled = true;
+        status.textContent = "Playback paused";
+      }
+    });
+
+    // Stop button
+    stopBtn.addEventListener('click', () => {
+      stopSpeaking();
+    });
+
+    function startSpeaking() {
+      if (!extractedText) return;
+        
+      // If there's an ongoing speech, cancel it before starting a new one
+      if (speechSynthesis.speaking) {
+        speechSynthesis.cancel();
+      }
+
+      utterance = new SpeechSynthesisUtterance(extractedText);
+      utterance.rate = parseFloat(speedSlider.value);
+      utterance.pitch = 1;
+      utterance.volume = 1;
+
+      let wordIndex = 0;
+      
+      utterance.onboundary = (event) => {
+        if (event.name === 'word') {
+          // Find the word index based on character position
+           let currentCharacter = event.charIndex;
+           let cumulativeLength = 0;
+           for (let i = 0; i < words.length; i++) {
+             cumulativeLength += words[i].length + 1; // +1 for space
+             if (currentCharacter < cumulativeLength) {
+               wordIndex = i;
+               break;
+             }
+           }
+          
+          highlightCurrentWord(wordIndex);
+          if (wordIndex > 0) {
+            markWordAsSpoken(wordIndex - 1);
+          }
+          currentWordIndex = wordIndex;
+          updateProgress();
+        }
+      };
+
+      utterance.onstart = () => {
+        isPlaying = true;
+        isPaused = false;
+        playBtn.disabled = true;
+        pauseBtn.disabled = false;
+        stopBtn.disabled = false;
+        status.textContent = "Playing...";
+        status.className = "status processing";
+      };
+
+      utterance.onend = () => {
+        // Mark last word as spoken
+        if(words.length > 0) {
+           markWordAsSpoken(words.length - 1);
+        }
+        isPlaying = false;
+        isPaused = false;
+        playBtn.disabled = false;
+        pauseBtn.disabled = true;
+        stopBtn.disabled = true;
+        status.textContent = "Playback completed";
+        status.className = "status ready";
+        currentWordIndex = words.length;
+        updateProgress();
+      };
+
+      utterance.onerror = (event) => {
+        console.error('Speech synthesis error:', event);
+        stopSpeaking();
+        status.textContent = "Speech error occurred: " + event.error;
+        status.className = "status error";
+      };
+
+      speechSynthesis.speak(utterance);
+    }
+
+    function stopSpeaking() {
+      if(speechSynthesis){
+          speechSynthesis.cancel();
+      }
+      
+      isPlaying = false;
+      isPaused = false;
+      
+      // Reset UI
+      playBtn.disabled = !extractedText; // Only enable if there is text
+      pauseBtn.disabled = true;
+      stopBtn.disabled = true;
+      
+      // Remove all highlighting
+      document.querySelectorAll('.word').forEach(word => {
+        word.classList.remove('current', 'spoken');
+      });
+      
+      currentWordIndex = 0;
+      updateProgress();
+      if(extractedText){
+          status.textContent = "Playback stopped. Ready to play.";
+          status.className = "status ready";
+      }
+    }
+
+    // Update speech rate when slider changes
+    speedSlider.addEventListener('change', () => {
+      if (utterance && (isPlaying || isPaused)) {
+        const wasPlaying = isPlaying && !isPaused;
+        const wasPaused = isPaused;
+
+        // Cancel the current speech
+        speechSynthesis.cancel();
+        
+        // Brief delay to ensure cancellation completes
+        setTimeout(() => {
+            // Re-create and speak if it was playing or paused
+            if (wasPlaying || wasPaused) {
+                startSpeaking();
+                if(wasPaused) {
+                    // If it was paused, pause the new speech immediately
+                    setTimeout(() => {
+                        speechSynthesis.pause();
+                        isPaused = true;
+                        playBtn.disabled = false;
+                        pauseBtn.disabled = true;
+                    }, 50);
+                }
+            }
+        }, 100);
+      }
+    });
+  </script>
+</body>
+</html>
